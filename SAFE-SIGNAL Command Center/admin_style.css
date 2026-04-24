@@ -1,0 +1,158 @@
+:root {
+    --danger: #ff3b30;
+    --safe: #4cd964;
+    --bg: #050505;
+    --panel: #1a1a1a;
+}
+
+body,
+html {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--bg);
+    color: #fff;
+    font-family: sans-serif;
+    overflow: hidden;
+}
+
+#admin-container {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+}
+
+/* ヘッダー */
+#admin-header {
+    background: #000;
+    border-bottom: 2px solid #333;
+    padding: 15px 30px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.logo {
+    font-size: 1.5rem;
+    font-weight: bold;
+    letter-spacing: 2px;
+    color: var(--danger);
+}
+
+.stat-item {
+    font-size: 1.2rem;
+}
+
+#danger-count {
+    color: var(--danger);
+    font-size: 2rem;
+    font-weight: bold;
+}
+
+#alarm-indicator {
+    background: var(--danger);
+    padding: 5px 20px;
+    border-radius: 5px;
+    animation: blink 0.5s infinite;
+}
+
+/* メインレイアウト */
+#main-layout {
+    flex: 1;
+    display: flex;
+}
+
+#map {
+    flex: 3;
+    background: #111;
+}
+
+#side-log {
+    flex: 1;
+    background: var(--panel);
+    border-left: 1px solid #333;
+    display: flex;
+    flex-direction: column;
+}
+
+h3 {
+    padding: 15px;
+    margin: 0;
+    background: #222;
+    font-size: 1rem;
+    border-bottom: 1px solid #333;
+}
+
+#log-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px;
+}
+
+/* ログアイテム */
+.log-item {
+    background: #000;
+    border-left: 4px solid var(--danger);
+    padding: 10px;
+    margin-bottom: 10px;
+    animation: slideIn 0.3s ease-out;
+}
+
+.log-item .time {
+    font-size: 0.7rem;
+    color: #888;
+}
+
+.log-item .name {
+    font-weight: bold;
+    color: var(--danger);
+}
+
+/* 音解除画面 */
+#sound-init {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: #000;
+    z-index: 9999;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+}
+
+.init-msg {
+    border: 2px solid var(--danger);
+    color: var(--danger);
+    padding: 20px 40px;
+    font-weight: bold;
+    font-size: 1.5rem;
+    border-radius: 10px;
+}
+
+@keyframes blink {
+
+    0%,
+    100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.2;
+    }
+}
+
+@keyframes slideIn {
+    from {
+        transform: translateX(50px);
+        opacity: 0;
+    }
+
+    to {
+        transform: translateX(0);
+        opacity: 1;
+    }
+}

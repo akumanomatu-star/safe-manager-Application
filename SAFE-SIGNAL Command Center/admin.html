@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <title>救助対策本部：管理画面</title>
+    <link rel="stylesheet" href="admin_style.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-database-compat.js"></script>
+</head>
+
+<body>
+    <div id="sound-init"
+        style="position:fixed; top:0; left:0; width:100%; height:100%; background:#000; z-index:9999; display:flex; justify-content:center; align-items:center; cursor:pointer;"
+        onclick="this.style.display='none'; audioCtx.resume();">
+        <div
+            style="border:2px solid #ff3b30; color:#ff3b30; padding:20px 40px; font-weight:bold; font-size:1.5rem; border-radius:10px;">
+            管理システムを起動 (クリック)</div>
+    </div>
+
+    <div id="admin-container">
+        <header id="admin-header">
+            <div class="logo">SAFE-SIGNAL HQ</div>
+            <div class="stats">要救助者: <span id="danger-count">0</span>名</div>
+        </header>
+        <div id="main-layout">
+            <div id="map"></div>
+            <aside id="side-log">
+                <h3>救助要請ログ</h3>
+                <div id="log-list"></div>
+            </aside>
+        </div>
+    </div>
+    <script src="admin_app.js"></script>
+</body>
+
+</html>
