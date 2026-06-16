@@ -3,149 +3,167 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Sniper Logic Scanner</title>
+    <title>In-Browser Sniper Scanner</title>
     <style>
-        :root { --accent: #ef4444; --blue: #3b82f6; --bg: #000; }
-        body { font-family: sans-serif; background: var(--bg); color: #fff; margin: 0; overflow: hidden; }
-        .app { height: 100vh; display: flex; flex-direction: column; }
+        :root { --accent: #ff3b30; --blue: #007aff; --bg: #000; }
+        body { font-family: -apple-system, sans-serif; background: var(--bg); color: #fff; margin: 0; overflow: hidden; }
+        
+        /* アプリ全体のレイアウト */
+        .app { height: 100vh; display: flex; flex-direction: column; position: relative; }
         .hidden { display: none !important; }
 
-        /* スキャン画面 */
-        #cam-layer { position: relative; flex: 1; background: #000; display: flex; align-items: center; justify-content: center; }
-        video { width: 100%; height: 100%; object-fit: cover; }
+        /* ブラウザ内カメラ表示エリア */
+        #cam-container { position: relative; flex: 1; background: #000; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+        #video { width: 100%; height: 100%; object-fit: cover; }
         
-        /* ターゲット枠（ここだけを解析する） */
-        .target-frame { position: absolute; width: 85%; height: 60px; border: 3px solid var(--accent); border-radius: 10px; box-shadow: 0 0 0 1000px rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center; }
-        .target-frame::after { content: "この枠に【社名・学校名】を合わせて撮影"; position: absolute; top: -30px; font-size: 12px; color: var(--accent); font-weight: bold; width: 250px; text-align: center; }
+        /* ガイド枠（スナイパー枠） */
+        .guide-frame { position: absolute; width: 85%; height: 60px; border: 3px solid var(--accent); border-radius: 10px; box-shadow: 0 0 0 1000px rgba(0,0,0,0.6); pointer-events: none; }
+        .guide-frame::after { content: "この枠に【社名・学校名】を合わせる"; position: absolute; top: -25px; font-size: 12px; color: var(--accent); font-weight: bold; width: 250px; text-align: center; left: 50%; transform: translateX(-50%); }
 
-        /* 下部UI */
-        .ui-panel { height: 180px; background: #1e293b; padding: 20px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; }
-        .btn { width: 100%; padding: 16px; border: none; border-radius: 12px; font-size: 18px; font-weight: bold; cursor: pointer; }
-        .btn-main { background: var(--blue); color: white; }
-        .btn-save { background: #10b981; color: white; }
+        /* 下部操作パネル */
+        .ctrl-panel { height: 180px; background: #1c1c1e; padding: 20px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; z-index: 100; }
+        .btn { width: 100%; padding: 18px; border: none; border-radius: 14px; font-size: 18px; font-weight: bold; cursor: pointer; color: #fff; }
+        .btn-capture { background: var(--blue); }
+        .btn-save { background: #32d74b; }
 
-        /* 解析表示 */
+        /* 解析中オーバーレイ */
         #loading { position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 2000; display: flex; flex-direction: column; align-items: center; justify-content: center; }
         .spinner { width: 40px; height: 40px; border: 4px solid #333; border-top: 4px solid var(--accent); border-radius: 50%; animation: spin 1s linear infinite; }
         @keyframes spin { to { transform: rotate(360deg); } }
 
-        /* 確認画面 */
-        #res-layer { position: fixed; inset: 0; background: #0f172a; z-index: 1500; padding: 20px; overflow-y: auto; }
-        label { font-size: 12px; color: #94a3b8; display: block; margin-top: 20px; }
-        input { width: 100%; background: #1e293b; border: 1px solid #334155; color: #fff; padding: 15px; border-radius: 10px; font-size: 18px; box-sizing: border-box; margin-top: 5px; }
+        /* 結果確認画面 */
+        #res-view { position: fixed; inset: 0; background: #1c1c1e; z-index: 1500; padding: 20px; overflow-y: auto; }
+        label { font-size: 12px; color: #8e8e93; display: block; margin-top: 20px; font-weight: bold; }
+        input { width: 100%; background: #2c2c2e; border: 1px solid #3a3a3c; color: #fff; padding: 15px; border-radius: 10px; font-size: 18px; box-sizing: border-box; margin-top: 5px; }
     </style>
 </head>
 <body>
 
 <div class="app">
-    <div id="cam-layer">
-        <video id="video" autoplay playsinline></video>
-        <div class="target-frame"></div>
+    <!-- カメラプレビュー層 -->
+    <div id="cam-container">
+        <!-- playsinline が重要（iPhoneで勝手に全画面動画にならないようにする） -->
+        <video id="video" autoplay playsinline muted></video>
+        <div class="guide-frame"></div>
     </div>
 
-    <div class="ui-panel">
-        <button class="btn btn-main" onclick="capture()">📷 枠内の文字を解析して保存</button>
-        <label>作業者：<span id="worker-display">先生</span></label>
-        <p style="font-size: 10px; color: #94a3b8; margin: 0; text-align: center;">※枠を合わせることでスマホでも爆速・高精度になります</p>
+    <!-- 下部ボタン -->
+    <div class="ctrl-panel">
+        <button class="btn btn-capture" onclick="captureSnippet()">📷 枠内をスキャンして保存</button>
+        <p style="font-size: 11px; color: #8e8e93; text-align: center; margin-top: 15px;">作業者： <span id="worker-display">先生</span></p>
     </div>
 </div>
 
-<!-- 解析中オーバーレイ -->
+<!-- 解析中表示 -->
 <div id="loading" class="hidden">
     <div class="spinner"></div>
     <p style="margin-top:20px; font-weight:bold;">狙い撃ち解析中...</p>
 </div>
 
-<!-- 確認・修正画面 -->
-<div id="res-layer" class="hidden">
-    <h2>スキャン結果</h2>
-    <label>作業者</label>
-    <input type="text" id="resWorker">
-    <label>抽出された名称（社名・学校名）</label>
+<!-- 確認画面 -->
+<div id="res-view" class="hidden">
+    <h2 style="margin:0; color:var(--blue);">Scan Result</h2>
+    <label>抽出された社名・学校名</label>
     <input type="text" id="resCo">
     
-    <button class="btn btn-save" style="margin-top:30px;" onclick="sendToSheet()">Googleスプレッドシートへ送信</button>
-    <button class="btn" style="background:#334155; margin-top:10px;" onclick="closeRes()">撮り直す</button>
+    <button class="btn btn-save" style="margin-top:30px;" onclick="syncToSheet()">スプレッドシートへ直接送信</button>
+    <button class="btn" style="background:#444; margin-top:12px;" onclick="closeRes()">撮り直す</button>
     
-    <label>解析した画像断片</label>
-    <canvas id="debug-canvas" style="width:100%; border:1px solid #3b82f6; border-radius:5px; margin-top:5px;"></canvas>
+    <label>解析された部分画像</label>
+    <canvas id="snippet-canvas" style="width:100%; border:1px solid var(--blue); border-radius:8px; margin-top:10px; background:#fff;"></canvas>
 </div>
 
-<canvas id="proc-canvas" class="hidden"></canvas>
+<!-- 内部処理用キャンバス -->
+<canvas id="full-canvas" class="hidden"></canvas>
+
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@4/dist/tesseract.min.js"></script>
 
 <script>
-    // 【重要】スプレッドシート(GAS)のURLを貼る
-    const GAS_URL = "ここにURLを貼る";
+    // 【重要】ここにGASのURLを貼り付けてください
+    const GAS_URL = "https://script.google.com/macros/s/AKfycbzPFuS1uTO3fqxfh5cQ8lLCq17-SdF38kuynXOSfbI0mUGze-cgSB8n5OFLlKJ-DVa6/exec";
 
     const video = document.getElementById('video');
-    const procCanvas = document.getElementById('proc-canvas');
-    const debugCanvas = document.getElementById('debug-canvas');
+    const snippetCanvas = document.getElementById('snippet-canvas');
+    const fullCanvas = document.getElementById('full-canvas');
     let tesseract = null;
-    let fullImageBase64 = "";
+    let lastFullImage = "";
 
-    async function init() {
-        const stream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: "environment", width: { ideal: 1920 } }
-        });
-        video.srcObject = stream;
-        
-        // OCRエンジンを裏でこっそり準備
-        tesseract = await Tesseract.createWorker();
-        await tesseract.loadLanguage('jpn+eng');
-        await tesseract.initialize('jpn+eng');
+    // 1. ブラウザ内でカメラを起動する
+    async function startCamera() {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({
+                video: { 
+                    facingMode: "environment", // 背面カメラ
+                    width: { ideal: 1920 },
+                    height: { ideal: 1080 }
+                },
+                audio: false
+            });
+            video.srcObject = stream;
+            
+            // OCRエンジンの準備
+            tesseract = await Tesseract.createWorker();
+            await tesseract.loadLanguage('jpn+eng');
+            await tesseract.initialize('jpn+eng');
+        } catch (err) {
+            alert("カメラの起動に失敗しました。ブラウザのカメラ許可を確認してください。");
+        }
     }
 
-    async function capture() {
+    // 2. 枠内だけを切り取ってスキャン
+    async function captureSnippet() {
+        if (!tesseract) return;
         document.getElementById('loading').classList.remove('hidden');
-        
-        // 1. 全体画像を保存用に確保
+
         const vW = video.videoWidth;
         const vH = video.videoHeight;
-        procCanvas.width = vW;
-        procCanvas.height = vH;
-        procCanvas.getContext('2d').drawImage(video, 0, 0);
-        fullImageBase64 = procCanvas.toDataURL("image/jpeg", 0.8);
 
-        // 2. 赤い枠の部分だけを「狙い撃ち」で切り抜く
+        // 全体画像を保存用に確保
+        fullCanvas.width = vW;
+        fullCanvas.height = vH;
+        fullCanvas.getContext('2d').drawImage(video, 0, 0);
+        lastFullImage = fullCanvas.toDataURL("image/jpeg", 0.8);
+
+        // ガイド枠(85% x 高さ固定)の範囲を計算
+        // ビデオの表示サイズと実際の解像度の比率を考慮
         const cropW = vW * 0.85;
-        const cropH = 150; // 解析する高さ
+        const cropH = vH * 0.15; // 枠の高さ
         const cropX = (vW - cropW) / 2;
         const cropY = (vH - cropH) / 2;
 
-        debugCanvas.width = cropW * 2; // 2倍に拡大して精度アップ
-        debugCanvas.height = cropH * 2;
-        const ctx = debugCanvas.getContext('2d');
+        // 枠内を2倍に拡大して解析精度を高める
+        snippetCanvas.width = cropW * 2;
+        snippetCanvas.height = cropH * 2;
+        const ctx = snippetCanvas.getContext('2d');
         ctx.filter = "grayscale(1) contrast(2) brightness(1.1)";
-        ctx.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, debugCanvas.width, debugCanvas.height);
+        ctx.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, snippetCanvas.width, snippetCanvas.height);
 
-        // 3. 枠内だけを解析（範囲が狭いので爆速）
-        const { data: { text } } = await tesseract.recognize(debugCanvas);
+        // 解析実行（範囲が狭いので速い）
+        const { data: { text } } = await tesseract.recognize(snippetCanvas);
         
-        // キーワードによるクリーニング
+        // 特定のキーワードでクリーニング
         const lines = text.split('\n').map(l => l.trim()).filter(l => l.length >= 2);
-        const keywords = /株式会社|有限会社|合同会社|高校|大学|学校|制作|協会|法人|役所/;
+        const keywords = /株式会社|有限会社|合同会社|高校|大学|学校|制作|協会|法人/;
         let result = lines.find(l => keywords.test(l)) || lines[0] || "未検出";
 
-        document.getElementById('resWorker').value = document.getElementById('worker-display').innerText;
         document.getElementById('resCo').value = result;
-        
         document.getElementById('loading').classList.add('hidden');
-        document.getElementById('res-layer').classList.remove('hidden');
+        document.getElementById('res-view').classList.remove('hidden');
     }
 
-    async function sendToSheet() {
-        if(GAS_URL.includes("ここに")) return alert("https://script.google.com/macros/s/AKfycbzPFuS1uTO3fqxfh5cQ8lLCq17-SdF38kuynXOSfbI0mUGze-cgSB8n5OFLlKJ-DVa6/exec");
+    // 3. スプレッドシートへ送信
+    async function syncToSheet() {
+        if (GAS_URL.includes("ここに")) return alert("URLを設定してください");
         
         const payload = {
-            worker: document.getElementById('resWorker').value,
+            worker: document.getElementById('worker-display').innerText,
             co: document.getElementById('resCo').value,
-            image: fullImageBase64
+            image: lastFullImage
         };
 
         try {
             await fetch(GAS_URL, { method: "POST", body: JSON.stringify(payload) });
-            alert("送信成功！スプレッドシートに保存されました");
+            alert("同期完了！スプレッドシートを確認してください。");
             closeRes();
         } catch (e) {
             alert("送信に失敗しました");
@@ -153,10 +171,11 @@
     }
 
     function closeRes() {
-        document.getElementById('res-layer').classList.add('hidden');
+        document.getElementById('res-view').classList.add('hidden');
     }
 
-    init();
+    // ページ読み込み時にカメラ開始
+    window.onload = startCamera;
 </script>
 </body>
 </html>
