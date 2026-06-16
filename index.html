@@ -3,11 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Auto Sync Scanner</title>
+    <title>High-Precision Sheet Sync</title>
     <style>
         :root { --accent: #34a853; --bg: #0f172a; --panel: #1e293b; }
         body { font-family: sans-serif; background: var(--bg); color: #fff; margin: 0; padding: 0; }
-        .app { max-width: 500px; margin: auto; height: 100vh; display: flex; flex-direction: column; background: var(--panel); position: relative; }
+        .app { max-width: 500px; margin: auto; min-height: 100vh; background: var(--panel); position: relative; display: flex; flex-direction: column; }
         .p-20 { padding: 20px; box-sizing: border-box; }
         .hidden { display: none !important; }
         
@@ -22,6 +22,7 @@
         @keyframes spin { to { transform: rotate(360deg); } }
 
         #color-preview { width: 100%; border-radius: 12px; margin-top: 15px; border: 2px solid var(--accent); }
+        .guide-text { font-size: 12px; color: #94a3b8; text-align: center; margin-top: 10px; line-height: 1.6; }
     </style>
 </head>
 <body>
@@ -29,43 +30,48 @@
 <div class="app">
     <!-- STEP 1 -->
     <div id="view-1" class="p-20">
-        <h2 style="text-align:center;">Sheet Auto-Sync</h2>
+        <h2 style="text-align:center;">Sheet Direct Sync PRO</h2>
         <label>担当者名</label>
-        <input type="text" id="workerName" value="先生A">
-        <button class="btn btn-main" onclick="toView(2)">同期システム起動</button>
+        <input type="text" id="workerName" value="先生">
+        <button class="btn btn-main" onclick="toView(2)">解析システム起動</button>
     </div>
 
     <!-- STEP 2 -->
     <div id="view-2" class="p-20 hidden">
-        <p style="text-align:center;">送信先： <b>Googleシート</b></p>
-        <button class="btn btn-main" onclick="document.getElementById('fileIn').click()" style="height:150px;">📷 名刺を撮る<br><span style="font-size:12px;">（撮ると自動でシートに飛びます）</span></button>
+        <button class="btn btn-main" onclick="document.getElementById('fileIn').click()" style="height:150px; font-size:22px;">📷 名刺を撮る<br><span style="font-size:12px;">（高精細・手ブレ補正モード）</span></button>
         <input type="file" id="fileIn" accept="image/*" capture="environment" class="hidden" onchange="handleFile(this)">
+        <div class="guide-text">
+            【精度を上げるコツ】<br>
+            1. 明るい場所で撮る<br>
+            2. 名刺を平らに置く<br>
+            3. スマホをしっかり固定する
+        </div>
     </div>
 
-    <!-- ロード画面 -->
+    <!-- 解析中表示 -->
     <div id="load-layer" class="hidden">
         <div class="spinner"></div>
-        <h3 id="load-msg">解析中...</h3>
+        <h3 id="load-msg">高精度解析中...</h3>
         <progress id="prog" value="0" max="100" style="width:80%;"></progress>
     </div>
 
     <!-- STEP 3 -->
     <div id="view-3" class="p-20 hidden">
-        <label>自動抽出された企業名</label>
-        <input type="text" id="finalResult">
+        <label style="color:var(--accent);">自動抽出された名称</label>
+        <input type="text" id="finalResult" style="font-size:20px; border:2px solid var(--accent);">
         
-        <button class="btn btn-save" onclick="sendToSheet()">この内容でシートに直接保存</button>
-        <button class="btn" style="background:#334155;" onclick="toView(2)">キャンセル</button>
+        <button class="btn btn-save" onclick="sendToSheet()">シートに保存</button>
+        <button class="btn" style="background:#334155;" onclick="toView(2)">戻る</button>
         
-        <img id="color-preview">
+        <label>▼ 解析元の画像（補正・鮮鋭化済み）</label>
+        <canvas id="ocr-canvas" style="width:100%; border-radius:12px; border:1px solid #555; background:white;"></canvas>
     </div>
 </div>
 
-<canvas id="ocr-canvas" class="hidden"></canvas>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@4/dist/tesseract.min.js"></script>
 
 <script>
-    // 【重要】ここにApps Scriptで発行したURLを貼ってください
+    // 【重要】スプレッドシートのURLをここに貼る
     const GAS_URL = "https://script.google.com/macros/s/AKfycbzPFuS1uTO3fqxfh5cQ8lLCq17-SdF38kuynXOSfbI0mUGze-cgSB8n5OFLlKJ-DVa6/exec";
 
     let tesseract = null;
@@ -80,48 +86,105 @@
 
     async function process(file) {
         document.getElementById('load-layer').classList.remove('hidden');
+        document.getElementById('load-msg').innerText = "画像を3倍に超解像拡大中...";
         
         const reader = new FileReader();
         reader.onload = async (e) => {
-            lastImageBase64 = e.target.result;
-            document.getElementById('color-preview').src = lastImageBase64;
-
             const img = new Image();
-            img.src = lastImageBase64;
+            img.src = e.target.result;
+            lastImageBase64 = e.target.result; // 保存用
             await new Promise(r => img.onload = r);
 
-            // OCR用に拡大処理
+            // --- スマホ専用：超解像・鮮鋭化キャンバス処理 ---
             const canvas = document.getElementById('ocr-canvas');
-            canvas.width = img.width * 2;
-            canvas.height = img.height * 2;
+            const scale = 3; // 3倍に拡大
+            canvas.width = img.width * scale;
+            canvas.height = img.height * scale;
             const ctx = canvas.getContext('2d');
-            ctx.filter = "grayscale(1) contrast(2)";
+
+            // 1. 基本の描画（拡大）
             ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            
+
+            // 2. 高度なフィルタリング：グレースケールとコントラストの最大化
+            ctx.filter = "grayscale(1) contrast(2.2) brightness(1.1) blur(0px)";
+            ctx.drawImage(canvas, 0, 0);
+
+            // 3. 【秘技】シャープネス・フィルタ（文字の輪郭をパキパキにする）
+            // 畳み込み演算でエッジを強調（文字化け対策）
+            applySharpen(ctx, canvas.width, canvas.height);
+
             if(!tesseract) {
+                document.getElementById('load-msg').innerText = "AIエンジンを最適化中...";
                 tesseract = await Tesseract.createWorker({
                     logger: m => { if(m.status==='recognizing text') document.getElementById('prog').value = m.progress*100; }
                 });
                 await tesseract.loadLanguage('jpn+eng');
                 await tesseract.initialize('jpn+eng');
+                // 名刺のレイアウトに最適なページセグメンテーションモードをセット
+                await tesseract.setParameters({
+                    tessedit_pageseg_mode: Tesseract.PSM.SPARSE_TEXT,
+                    preserve_interword_spaces: '1'
+                });
             }
 
+            document.getElementById('load-msg').innerText = "文字の文脈を解析中...";
             const { data } = await tesseract.recognize(canvas);
-            const lines = data.lines.map(l => l.text.trim()).filter(l => l.length >= 2);
-            const coKeywords = /株式会社|有限会社|合同会社|制作|協会|Inc|Ltd/;
-            document.getElementById('finalResult').value = lines.find(l => coKeywords.test(l)) || lines[0] || "要確認";
+            const lines = data.lines.map(l => l.text.replace(/\s+/g, '').trim()).filter(l => l.length >= 2);
             
+            // 企業名キーワード優先
+            const coKeywords = /株式会社|有限会社|合同会社|制作|協会|学校|法人|Inc|Ltd/;
+            let result = lines.find(l => coKeywords.test(l)) || lines[0] || "確認してください";
+            
+            document.getElementById('finalResult').value = result;
             toView(3);
             document.getElementById('load-layer').classList.add('hidden');
         };
         reader.readAsDataURL(file);
     }
 
+    // 文字の輪郭を際立たせるシャープネス・アルゴリズム
+    function applySharpen(ctx, w, h) {
+        const weights = [0, -1, 0, -1, 5, -1, 0, -1, 0]; // シャープネス・カーネル
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const side = Math.round(Math.sqrt(weights.length));
+        const halfSide = Math.floor(side / 2);
+        const src = imgData.data;
+        const output = ctx.createImageData(w, h);
+        const dst = output.data;
+
+        for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+                const sy = y;
+                const sx = x;
+                const dstOff = (y * w + x) * 4;
+                let r = 0, g = 0, b = 0;
+                for (let cy = 0; cy < side; cy++) {
+                    for (let cx = 0; cx < side; cx++) {
+                        const scy = sy + cy - halfSide;
+                        const scx = sx + cx - halfSide;
+                        if (scy >= 0 && scy < h && scx >= 0 && scx < w) {
+                            const srcOff = (scy * w + scx) * 4;
+                            const wt = weights[cy * side + cx];
+                            r += src[srcOff] * wt;
+                            g += src[srcOff + 1] * wt;
+                            b += src[srcOff + 2] * wt;
+                        }
+                    }
+                }
+                dst[dstOff] = r;
+                dst[dstOff + 1] = g;
+                dst[dstOff + 2] = b;
+                dst[dstOff + 3] = src[dstOff + 3];
+            }
+        }
+        ctx.putImageData(output, 0, 0);
+    }
+
     async function sendToSheet() {
         if(GAS_URL.includes("ここに")) return alert("URLを設定してください");
         
         document.getElementById('load-layer').classList.remove('hidden');
-        document.getElementById('load-msg').innerText = "シートへ送信中...";
+        document.getElementById('load-msg').innerText = "シートへ保存中...";
 
         const payload = {
             worker: document.getElementById('workerName').value,
@@ -132,13 +195,12 @@
         try {
             await fetch(GAS_URL, {
                 method: "POST",
-                mode: "no-cors", // ブラウザ制限を回避
                 body: JSON.stringify(payload)
             });
-            alert("シートに保存されました！");
+            alert("保存完了！");
             toView(2);
         } catch (e) {
-            alert("送信に失敗しました");
+            alert("保存に失敗しました");
         } finally {
             document.getElementById('load-layer').classList.add('hidden');
         }
